@@ -1,8 +1,9 @@
 import OpenAI from 'openai';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { updateSala } from '../models/sala.model.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,8 +13,10 @@ const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY || 'your_openai_api_key_here'
 });
 
-// Initialize Google AI client
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_AI_KEY || 'your_google_ai_key_here');
+// Initialize Google AI client (free version)
+const genAI = new GoogleGenAI({
+    apiKey: process.env.GOOGLE_AI_KEY || 'your_google_ai_key_here'
+});
 
 const SYSTEM_PROMPT = `You are an expert UML class diagram architect with deep knowledge of object-oriented design patterns, database modeling, and enterprise application architecture. Your task is to generate valid, professional UML class diagrams based on user requirements.
 
@@ -23,49 +26,49 @@ JSON FORMAT SPECIFICATION:
 {
     "elements": [
         {
-            "id": "unique_identifier",
+            "id": "element_1",
             "type": "class",
+            "x": 100,
+            "y": 100,
+            "selected": false,
             "name": "ClassName",
             "attributes": [
                 {
                     "name": "attributeName",
-                    "type": "dataType",
+                    "type": "String|Integer|Long|Double|Boolean|Date",
                     "visibility": "public|private|protected",
+                    "isStatic": false,
                     "isPrimaryKey": boolean,
-                    "isForeignKey": boolean
+                    "isForeignKey": boolean,
+                    "defaultValue": "\"\""
                 }
             ],
-            "methods": [
-                {
-                    "name": "methodName",
-                    "returnType": "returnType",
-                    "parameters": [
-                        {
-                            "name": "paramName",
-                            "type": "paramType"
-                        }
-                    ],
-                    "visibility": "public|private|protected"
-                }
-            ],
-            "position": {
-                "x": number,
-                "y": number
-            }
+            "methods": [],
+            "stereotype": "",
+            "visibility": "public",
+            "connections": []
         }
     ],
-    "relationships": [
+    "connections": [
         {
-            "id": "rel_unique_id",
-            "type": "composition|aggregation|association|many-to-many|inheritance|dependency|implementation",
-            "source": "source_class_id",
-            "target": "target_class_id",
+            "id": "conn_unique_id",
+            "source": "source_element_id",
+            "target": "target_element_id",
+            "type": "composition|aggregation|association|inheritance|dependency|implementation",
             "sourceMultiplicity": "1|0..1|1..*|0..*",
             "targetMultiplicity": "1|0..1|1..*|0..*",
-            "label": "optional_relationship_name"
+            "label": "",
+            "markerOrientation": "start"
         }
     ]
 }
+
+IMPORTANT FORMATTING RULES:
+1. Each element MUST have: id (e.g., "element_1"), type ("class"), x, y coordinates, selected (false), name, attributes array, methods array (can be empty []), stereotype (""), visibility ("public"), connections (empty array [])
+2. Attributes MUST have: name, type (String/Integer/Long/Double/Boolean/Date), visibility, isStatic (false), isPrimaryKey, isForeignKey (if applicable), defaultValue ("\"\")
+3. Position elements with x starting at 100 and increment by 300-400 for horizontal spacing, y can be 100, 200, 300, etc.
+4. Generate unique IDs: "element_1", "element_2", etc. for elements and "conn_timestamp" for connections
+5. For Integer type, use "Integer" (not "int"), for String use "String", for primary keys typically use "String" or "Integer"
 
 STRICT RELATIONSHIP RULES (MANDATORY):
 
@@ -248,6 +251,30 @@ class AIController {
             // Validate and enhance the diagram
             AIController.validateAndEnhanceDiagram(diagram);
 
+            // Ensure connections array exists (even if empty)
+            if (!diagram.connections) {
+                diagram.connections = [];
+            }
+
+            console.log('📊 Final diagram structure:', JSON.stringify(diagram, null, 2).substring(0, 500) + '...');
+
+            // Save diagram to database and broadcast via socket
+            if (salaId) {
+                try {
+                    const io = req.app.get('io');
+                    const xmlString = JSON.stringify(diagram);
+                    
+                    console.log('💾 Guardando diagrama en sala:', salaId);
+                    await updateSala(salaId, null, xmlString, null, io);
+                    console.log('✅ Diagrama guardado y enviado por socket');
+                } catch (saveError) {
+                    console.error('❌ Error guardando diagrama en sala:', saveError.message);
+                    // Continue anyway, still return the diagram
+                }
+            } else {
+                console.warn('⚠️ No salaId provided, diagram not saved to database');
+            }
+
             res.json({
                 success: true,
                 message: `${responseMessage} (powered by ${aiProvider})`,
@@ -301,17 +328,6 @@ class AIController {
     // Generate UML diagram using Google AI (Gemini)
     static async generateUMLFromGoogleAI(userInput) {
         try {
-            // Use the latest available Gemini model
-            const model = genAI.getGenerativeModel({ 
-                model: "gemini-1.5-flash",
-                generationConfig: {
-                    temperature: 0.7,
-                    topK: 40,
-                    topP: 0.95,
-                    maxOutputTokens: 8192,
-                }
-            });
-
             const prompt = `${GOOGLE_AI_PROMPT}
 
 USER REQUEST:
@@ -321,9 +337,18 @@ ${userInput}
 
 CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start with { and end with }.`;
 
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            let text = response.text().trim();
+            console.log('🔄 Using Google AI (Free Version)...');
+            
+            const response = await genAI.models.generateContent({
+                model: "gemini-2.0-flash-exp",
+                contents: prompt
+            });
+
+            console.log('✅ Google AI response received!');
+
+            let text = response.text.trim();
+
+            console.log('📝 Extracted text:', text.substring(0, 300) + '...');
 
             // Clean up response - remove markdown code blocks if present
             text = text.replace(/```json\s*/g, '').replace(/```\s*/g, '');
@@ -335,12 +360,11 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
             }
 
             const diagram = JSON.parse(jsonMatch[0]);
-
             return diagram;
 
         } catch (error) {
-            console.error('❌ Google AI Error:', error.message);
-            throw new Error(`Google AI generation failed: ${error.message}`);
+            console.error('❌ Google AI Error:', error.message || JSON.stringify(error));
+            throw new Error(`Google AI generation failed: ${error.message || JSON.stringify(error)}`);
         }
     }
 
@@ -471,30 +495,27 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
 
             } else if (process.env.GOOGLE_AI_KEY && process.env.GOOGLE_AI_KEY !== 'your_google_ai_key_here') {
                 // Fallback to Google AI Vision
-                const model = genAI.getGenerativeModel({ 
-                    model: "gemini-1.5-flash",
-                    generationConfig: {
-                        temperature: 0.7,
-                        topK: 40,
-                        topP: 0.95,
-                        maxOutputTokens: 4096,
-                    }
-                });
+                const prompt = "Analyze this image and describe the system, classes, entities, or concepts you see. Provide a detailed description for creating a UML class diagram including: entity names, attributes with data types, relationships between entities, and any business rules or constraints visible.";
 
+                console.log('🔄 Using Google AI for image analysis...');
+                
+                const model = genAI.getGenerativeModel({ model: "gemini-pro-vision" });
+                
+                const base64Image = imageFile.buffer.toString('base64');
+                
                 const imageParts = [
                     {
                         inlineData: {
-                            data: imageFile.buffer.toString('base64'),
+                            data: base64Image,
                             mimeType: imageFile.mimetype
                         }
                     }
                 ];
-
-                const prompt = "Analyze this image and describe the system, classes, entities, or concepts you see. Provide a detailed description for creating a UML class diagram including: entity names, attributes with data types, relationships between entities, and any business rules or constraints visible.";
-
+                
                 const result = await model.generateContent([prompt, ...imageParts]);
                 const response = await result.response;
                 
+                console.log('✅ Google AI image analysis complete!');
                 return response.text();
 
             } else {
@@ -517,8 +538,8 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
             throw new Error('Invalid diagram: elements must be an array');
         }
 
-        if (!Array.isArray(diagram.relationships)) {
-            diagram.relationships = [];
+        if (!Array.isArray(diagram.connections)) {
+            diagram.connections = [];
         }
 
         // Validate and enhance each element
@@ -526,6 +547,14 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
             if (!element.id || !element.type || !element.name) {
                 throw new Error(`Element ${index} missing required fields: id, type, or name`);
             }
+
+            // Add missing required fields for frontend
+            if (element.x === undefined) element.x = 100 + (index % 3) * 400;
+            if (element.y === undefined) element.y = 100 + Math.floor(index / 3) * 300;
+            if (element.selected === undefined) element.selected = false;
+            if (element.stereotype === undefined) element.stereotype = "";
+            if (element.visibility === undefined) element.visibility = "public";
+            if (!Array.isArray(element.connections)) element.connections = [];
 
             if (!Array.isArray(element.attributes)) {
                 element.attributes = [];
@@ -536,9 +565,11 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
                 if (!attr.name || !attr.type) {
                     throw new Error(`Attribute ${attrIndex} in ${element.name} missing name or type`);
                 }
-                if (attr.visibility === undefined) attr.visibility = 'private';
+                if (attr.visibility === undefined) attr.visibility = 'public';
+                if (attr.isStatic === undefined) attr.isStatic = false;
                 if (attr.isPrimaryKey === undefined) attr.isPrimaryKey = false;
                 if (attr.isForeignKey === undefined) attr.isForeignKey = false;
+                if (attr.defaultValue === undefined) attr.defaultValue = '""';
             });
 
             if (!Array.isArray(element.methods)) {
@@ -554,34 +585,29 @@ CRITICAL REMINDER: Output ONLY the JSON object. No text before or after. Start w
                 if (!Array.isArray(method.parameters)) method.parameters = [];
                 if (method.visibility === undefined) method.visibility = 'public';
             });
-
-            if (!element.position) {
-                element.position = { 
-                    x: 100 + (index % 3) * 300, 
-                    y: 100 + Math.floor(index / 3) * 300 
-                };
-            }
         });
 
-        // Validate relationships
-        diagram.relationships.forEach((rel, index) => {
-            if (!rel.id || !rel.type || !rel.source || !rel.target) {
-                throw new Error(`Relationship ${index} missing required fields`);
+        // Validate connections
+        diagram.connections.forEach((conn, index) => {
+            if (!conn.id || !conn.type || !conn.source || !conn.target) {
+                throw new Error(`Connection ${index} missing required fields`);
             }
 
             // Ensure multiplicities exist
-            if (!rel.sourceMultiplicity) rel.sourceMultiplicity = '1';
-            if (!rel.targetMultiplicity) rel.targetMultiplicity = '0..*';
+            if (!conn.sourceMultiplicity) conn.sourceMultiplicity = '1';
+            if (!conn.targetMultiplicity) conn.targetMultiplicity = '0..*';
+            if (!conn.label) conn.label = '';
+            if (!conn.markerOrientation) conn.markerOrientation = 'start';
 
-            // Validate relationship type
+            // Validate connection type
             const validTypes = ['composition', 'aggregation', 'association', 'many-to-many', 'inheritance', 'dependency', 'implementation'];
-            if (!validTypes.includes(rel.type)) {
-                console.warn(`⚠️ Invalid relationship type: ${rel.type}, defaulting to 'association'`);
-                rel.type = 'association';
+            if (!validTypes.includes(conn.type)) {
+                console.warn(`⚠️ Invalid connection type: ${conn.type}, defaulting to 'association'`);
+                conn.type = 'association';
             }
 
             // Apply relationship rules for FK/PK
-            AIController.applyRelationshipRules(diagram, rel);
+            AIController.applyRelationshipRules(diagram, conn);
         });
 
         return true;
