@@ -3,25 +3,20 @@ import multer from 'multer';
 import AIController from '../controllers/ai.controller.js';
 
 const router = express.Router();
-
-// Configure multer for file uploads
 const storage = multer.memoryStorage();
 const upload = multer({
     storage: storage,
     limits: {
-        fileSize: 10 * 1024 * 1024, // 10MB limit
+        fileSize: 10 * 1024 * 1024,
     },
     fileFilter: (req, file, cb) => {
-        // Accept audio and image files
         if (file.fieldname === 'audio') {
-            // Accept audio files
             if (file.mimetype.startsWith('audio/')) {
                 cb(null, true);
             } else {
                 cb(new Error('Solo se permiten archivos de audio'), false);
             }
         } else if (file.fieldname === 'image') {
-            // Accept image files
             if (file.mimetype.startsWith('image/')) {
                 cb(null, true);
             } else {
@@ -33,12 +28,9 @@ const upload = multer({
     }
 });
 
-// Middleware to handle both JSON and multipart form data
 const handleMultipleFormats = (req, res, next) => {
     const contentType = req.get('Content-Type') || '';
-    
     if (contentType.includes('multipart/form-data')) {
-        // Handle file uploads
         upload.fields([
             { name: 'audio', maxCount: 1 },
             { name: 'image', maxCount: 1 }
@@ -49,27 +41,29 @@ const handleMultipleFormats = (req, res, next) => {
                     error: err.message
                 });
             }
-            
-            // Determine type based on which file was uploaded
             if (req.files && req.files.audio) {
                 req.body.type = 'voice';
             } else if (req.files && req.files.image) {
                 req.body.type = 'image';
             }
-            
+            if (req.body.currentDiagram && typeof req.body.currentDiagram === 'string') {
+                try {
+                    req.body.currentDiagram = JSON.parse(req.body.currentDiagram);
+                } catch (e) {
+                    console.warn('⚠️ Could not parse currentDiagram from FormData');
+                    req.body.currentDiagram = null;
+                }
+            }
             next();
         });
     } else {
-        // Handle JSON data
         next();
     }
 };
 
-// Routes
 router.post('/generate-diagram', handleMultipleFormats, AIController.generateDiagram);
 router.get('/features', AIController.getAIFeatures);
 
-// Health check for AI service
 router.get('/health', (req, res) => {
     res.json({
         success: true,

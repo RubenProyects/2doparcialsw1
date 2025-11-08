@@ -11900,6 +11900,10 @@
                 this.autoResize();
                 this.showLoading();
                 try {
+                    let currentDiagram = null;
+                    if (typeof DiagramManager !== 'undefined' && DiagramManager.getCurrentState) {
+                        currentDiagram = DiagramManager.getCurrentState();
+                    }
                     const response = await fetch(`${API_URL}/apis/ai/generate-diagram`, {
                         method: 'POST',
                         headers: {
@@ -11909,7 +11913,8 @@
                         body: JSON.stringify({
                             type: 'text',
                             content: message,
-                            salaId: this.salaId
+                            salaId: this.salaId,
+                            currentDiagram: currentDiagram
                         })
                     });
                     const result = await response.json();
@@ -11932,7 +11937,6 @@
                             this.applyDiagramToCanvas(result.diagram);
                         }
                     } else {
-                        // Error: NO modificar el canvas
                         this.addMessage('bot', `❌ ${result.error || 'Error generating diagram'}`);
                         if (result.help) {
                             this.addMessage('bot', `💡 ${result.help}`);
@@ -11992,9 +11996,16 @@
                 this.addMessage('user', '🎵 Mensaje de voz enviado');
                 this.showLoading();
                 try {
+                    let currentDiagram = null;
+                    if (typeof DiagramManager !== 'undefined' && DiagramManager.getCurrentState) {
+                        currentDiagram = DiagramManager.getCurrentState();
+                    }
                     const formData = new FormData();
                     formData.append('audio', audioBlob, 'recording.wav');
                     formData.append('salaId', this.salaId);
+                    if (currentDiagram) {
+                        formData.append('currentDiagram', JSON.stringify(currentDiagram));
+                    }
                     const response = await fetch(`${API_URL}/apis/ai/generate-diagram`, {
                         method: 'POST',
                         credentials: 'include',
@@ -12002,7 +12013,6 @@
                     });
                     const result = await response.json();
                     if (result.success) {
-                        // Show AI provider info
                         let providerBadge = '';
                         if (result.aiProvider) {
                             const providers = {
@@ -12012,20 +12022,15 @@
                             };
                             providerBadge = providers[result.aiProvider] || result.aiProvider;
                         }
-                        
                         const fullMessage = result.message + (providerBadge ? ` [${providerBadge}]` : '');
                         this.addMessage('bot', fullMessage);
-                        
-                        // Show transcribed text if available
                         if (result.originalInput && result.originalInput !== 'Demo input') {
                             this.addMessage('bot', `📝 Transcripción: "${result.originalInput}"`);
                         }
-                        
                         if (result.diagram) {
                             this.applyDiagramToCanvas(result.diagram);
                         }
                     } else {
-                        // Error: NO modificar el canvas
                         this.addMessage('bot', `❌ ${result.error || 'Error generating diagram'}`);
                         if (result.help) {
                             this.addMessage('bot', `💡 ${result.help}`);
@@ -12065,7 +12070,6 @@
                     });
                     const result = await response.json();
                     if (result.success) {
-                        // Show AI provider info
                         let providerBadge = '';
                         if (result.aiProvider) {
                             const providers = {
@@ -12075,20 +12079,15 @@
                             };
                             providerBadge = providers[result.aiProvider] || result.aiProvider;
                         }
-                        
                         const fullMessage = result.message + (providerBadge ? ` [${providerBadge}]` : '');
                         this.addMessage('bot', fullMessage);
-                        
-                        // Show image analysis if available
                         if (result.originalInput && result.originalInput !== 'Demo input' && result.originalInput.length < 500) {
                             this.addMessage('bot', `🔍 Análisis: "${result.originalInput.substring(0, 300)}..."`);
                         }
-                        
                         if (result.diagram) {
                             this.applyDiagramToCanvas(result.diagram);
                         }
                     } else {
-                        // Error: NO modificar el canvas
                         this.addMessage('bot', `❌ ${result.error || 'Error generating diagram'}`);
                         if (result.help) {
                             this.addMessage('bot', `💡 ${result.help}`);
@@ -12146,39 +12145,48 @@
 
             applyDiagramToCanvas(diagramData) {
                 try {
-                    if (typeof DiagramManager !== 'undefined' && DiagramManager.clearAll) {
-                        DiagramManager.clearAll();
+                    if (!diagramData || !diagramData.elements) {
+                        throw new Error('Datos de diagrama inválidos');
                     }
-                    if (diagramData && diagramData.elements) {
+                    if (typeof DiagramManager !== 'undefined' && DiagramManager.loadDiagramFromXML) {
+                        const xmlString = JSON.stringify(diagramData);
+                        const loadSuccess = DiagramManager.loadDiagramFromXML(xmlString);
+                        if (loadSuccess) {
+                            this.addMessage('bot', '✅ ¡Diagrama actualizado exitosamente!');
+                        } else {
+                            throw new Error('Error al cargar el diagrama');
+                        }
+                    } else {
+                        if (typeof DiagramManager !== 'undefined' && DiagramManager.clearAll) {
+                            DiagramManager.clearAll();
+                        }
                         diagramData.elements.forEach((element, index) => {
                             if (element.type === 'class') {
                                 this.createInteractiveClass(element, index * 20);
                             }
                         });
-                        if (diagramData.relationships) {
+                        if (diagramData.connections || diagramData.relationships) {
                             setTimeout(() => {
-                                diagramData.relationships.forEach(rel => {
+                                const connections = diagramData.connections || diagramData.relationships || [];
+                                connections.forEach(rel => {
                                     this.createRelationship(rel);
                                 });
                             }, 300);
                         }
                         this.addMessage('bot', '✅ ¡Diagrama creado exitosamente!');
-                        setTimeout(() => {
-                            if (typeof immediateSync !== 'undefined') {
-                                immediateSync();
-                            }
-                            setTimeout(() => {
-                                window.BLOCK_ALL_SOCKET_IO = false;
-                                this.isSelectingForAI = false;
-                            }, 200);
-                        }, 800);
-                    } else {
-                        throw new Error('Datos de diagrama inválidos');
                     }
+                    setTimeout(() => {
+                        if (typeof immediateSync !== 'undefined') {
+                            immediateSync();
+                        }
+                        setTimeout(() => {
+                            window.BLOCK_ALL_SOCKET_IO = false;
+                            this.isSelectingForAI = false;
+                        }, 200);
+                    }, 800);
                 } catch (error) {
                     console.error('Error aplicando diagrama:', error);
                     this.addMessage('bot', '❌ Error aplicando el diagrama: ' + error.message);
-                    
                     setTimeout(() => {
                         window.BLOCK_ALL_SOCKET_IO = false;
                         this.isSelectingForAI = false;
