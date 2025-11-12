@@ -1,0 +1,97 @@
+﻿canvas {
+  display: none; /* Oculto: ya no se usa en login/registro */
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(1200px 600px at 20% 10%, #e6f0ff 0%, transparent 60%),
+              radial-gradient(1000px 500px at 100% 0%, #ffe9e6 0%, transparent 60%),
+              linear-gradient(180deg, #f7f8fb 0%, #eef1f6 100%);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #0f172a;
+}
+
+#form-container {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 32px;
+  width: 360px;
+  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.08);
+  border: 1px solid #e5e7eb;
+}
+
+#login-form, #registration-form {
+  display: flex;
+  flex-direction: column;
+}
+
+#login-form h2, #registration-form h2 {
+  text-align: center;
+  margin-bottom: 20px;
+  color: #0f172a;
+  font-weight: 700;
+  letter-spacing: .2px;
+}
+
+#login-form label, #registration-form label {
+  margin: 10px 0 6px;
+  font-weight: 600;
+  color: #334155;
+}
+
+#login-form input, #registration-form input {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background-color: #ffffff;
+  font-size: 16px;
+  color: #0f172a;
+  transition: all 0.2s ease;
+}
+
+#login-form input:focus, #registration-form input:focus {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.15);
+  outline: none;
+}
+
+#login-form button, #registration-form button {
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #22c55e, #16a34a);
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.2s ease;
+  box-shadow: 0 10px 20px rgba(22, 163, 74, 0.15);
+}
+
+#login-form button:hover, #registration-form button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+#login-option, #registration-option {
+  text-align: center;
+  margin-top: 18px;
+  font-size: 14px;
+  color: #475569;
+}
+
+#login-option a, #registration-option a {
+  color: #0ea5e9;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+#login-option a:hover, #registration-option a:hover {
+  color: #0284c7;
+}
